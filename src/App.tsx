@@ -24,6 +24,7 @@ export default function App() {
       <Route path="/t/:tableNo" element={<TableEntry />} />
 
       <Route element={<CustomerLayout />}>
+        <Route path="/" element={<Navigate to="/menu" replace />} />
         <Route path="/menu" element={<CustomerMenu />} />
         <Route path="/menu/:categoryId" element={<MenuList />} />
         <Route path="/item/:id" element={<ItemDetails />} />
