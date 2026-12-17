@@ -1,18 +1,19 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import Status from '../components/Status'
 import { useFetch } from '../hooks/useFetch'
+import { useCart } from '../hooks/useCart'
 import { getItemDetail } from '../lib/api'
 
 export default function ItemDetails() {
   const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const { add: addToCart } = useCart()
   const { data: item, loading, error } = useFetch(() => getItemDetail(id), [id])
 
-  // selected[groupId] = list of chosen choice ids
   const [selected, setSelected] = useState<Record<string, string[]>>({})
   const [note, setNote] = useState('')
   const [qty, setQty] = useState(1)
-  const [added, setAdded] = useState(false)
 
   if (!item) {
     return (
@@ -31,26 +32,28 @@ export default function ItemDetails() {
       if (!multiple) return { ...prev, [groupId]: [choiceId] }
       return {
         ...prev,
-        [groupId]: current.includes(choiceId)
-          ? current.filter((c) => c !== choiceId)
-          : [...current, choiceId],
+        [groupId]: current.includes(choiceId) ? current.filter((c) => c !== choiceId) : [...current, choiceId],
       }
     })
   }
 
   const chosenIds = Object.values(selected).flat()
-  const extras = groups
-    .flatMap((g) => g.item_option_choices)
-    .filter((c) => chosenIds.includes(c.id))
-    .reduce((sum, c) => sum + c.additional_price, 0)
-
+  const chosen = groups.flatMap((g) => g.item_option_choices).filter((c) => chosenIds.includes(c.id))
+  const extras = chosen.reduce((sum, c) => sum + c.additional_price, 0)
   const unitPrice = item.price + extras
   const missingRequired = groups.some((g) => g.is_required && !(selected[g.id]?.length > 0))
 
   const add = () => {
-    // Cart comes on Day 3. Matches the backend's CartLineInput shape.
-    console.log({ menu_item_id: item.id, quantity: qty, choice_ids: chosenIds, notes: note })
-    setAdded(true)
+    addToCart({
+      menu_item_id: item.id,
+      name: item.name,
+      unitPrice,
+      quantity: qty,
+      choice_ids: chosenIds,
+      optionLabels: chosen.map((c) => c.choice_name),
+      notes: note.trim(),
+    })
+    navigate(`/menu/${item.category_id}`)
   }
 
   return (
@@ -110,14 +113,13 @@ export default function ItemDetails() {
         <button
           onClick={add}
           disabled={missingRequired}
-          className="h-12 flex-1 rounded-xl bg-gray-900 font-semibold text-white disabled:bg-gray-300"
+          className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white disabled:bg-gray-300"
         >
           Add ₹{unitPrice * qty}
         </button>
       </div>
 
       {missingRequired && <p className="mt-2 text-sm text-red-600">Please choose the required options.</p>}
-      {added && <p className="mt-2 text-sm text-green-700">Selection captured (cart comes on Day 3).</p>}
     </div>
   )
 }
