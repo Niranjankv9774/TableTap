@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { cached } from './cache'
 import type {
   Category,
   MenuItem,
@@ -24,10 +25,12 @@ const ORDER_FIELDS =
 
 // ---------- Customer: menu ----------
 
-export async function getCategories(): Promise<Category[]> {
-  const { data, error } = await supabase.from('categories').select('*').order('display_order')
-  if (error) throw error
-  return data as Category[]
+export function getCategories(): Promise<Category[]> {
+  return cached('categories', async () => {
+    const { data, error } = await supabase.from('categories').select('*').order('display_order')
+    if (error) throw error
+    return data as Category[]
+  })
 }
 
 export interface MenuFilters {
@@ -39,31 +42,44 @@ export interface MenuFilters {
   includeUnavailable?: boolean
 }
 
-export async function getMenuItems(filters: MenuFilters = {}): Promise<MenuItem[]> {
-  let query = supabase.from('menu_items').select(ITEM_FIELDS).order('name')
+export function getMenuItems(filters: MenuFilters = {}): Promise<MenuItem[]> {
+  return cached(`items:${JSON.stringify(filters)}`, async () => {
+    let query = supabase.from('menu_items').select(ITEM_FIELDS).order('name')
 
-  if (filters.categoryId !== undefined) query = query.eq('category_id', filters.categoryId)
-  if (filters.vegOnly) query = query.eq('is_vegetarian', true)
-  if (filters.underPrice !== undefined) query = query.lt('price', filters.underPrice)
-  if (filters.bestsellerOnly) query = query.eq('is_bestseller', true)
-  if (filters.search?.trim()) query = query.ilike('name', `%${filters.search.trim()}%`)
-  if (!filters.includeUnavailable) query = query.eq('is_available', true)
+    if (filters.categoryId !== undefined) query = query.eq('category_id', filters.categoryId)
+    if (filters.vegOnly) query = query.eq('is_vegetarian', true)
+    if (filters.underPrice !== undefined) query = query.lt('price', filters.underPrice)
+    if (filters.bestsellerOnly) query = query.eq('is_bestseller', true)
+    if (filters.search?.trim()) query = query.ilike('name', `%${filters.search.trim()}%`)
+    if (!filters.includeUnavailable) query = query.eq('is_available', true)
 
-  const { data, error } = await query
-  if (error) throw error
-  return data as unknown as MenuItem[]
+    const { data, error } = await query
+    if (error) throw error
+    return data as unknown as MenuItem[]
+  })
 }
 
-export async function getItemDetail(itemId: string): Promise<MenuItemDetail> {
-  const { data, error } = await supabase
-    .from('menu_items')
-    .select(DETAIL_FIELDS)
-    .eq('id', itemId)
-    .order('display_order', { referencedTable: 'item_option_groups' })
-    .order('additional_price', { referencedTable: 'item_option_groups.item_option_choices' })
-    .single()
-  if (error) throw error
-  return data as unknown as MenuItemDetail
+export function getItemDetail(itemId: string): Promise<MenuItemDetail> {
+  return cached(`item:${itemId}`, async () => {
+    const { data, error } = await supabase
+      .from('menu_items')
+      .select(DETAIL_FIELDS)
+      .eq('id', itemId)
+      .order('display_order', { referencedTable: 'item_option_groups' })
+      .order('additional_price', { referencedTable: 'item_option_groups.item_option_choices' })
+      .single()
+    if (error) throw error
+    return data as unknown as MenuItemDetail
+  })
+}
+
+export async function prefetchMenu(): Promise<void> {
+  const categories = await getCategories()
+  const all = await getMenuItems({ includeUnavailable: true })
+  await Promise.all(
+    categories.map((c) => getMenuItems({ categoryId: c.id, includeUnavailable: true })),
+  )
+  await Promise.all(all.map((i) => getItemDetail(i.id)))
 }
 
 // ---------- Customer: orders ----------
@@ -206,6 +222,7 @@ export type MenuItemInput = Omit<MenuItem, 'id'>
 
 export const getAllMenuItems = () => getMenuItems({ includeUnavailable: true })
 
+
 export async function createMenuItem(input: MenuItemInput): Promise<void> {
   const { error } = await supabase.from('menu_items').insert(input)
   if (error) throw new Error(error.message)
@@ -252,4 +269,60 @@ export async function getOrdersForDay(date: string): Promise<KitchenOrder[]> {
     .order('created_at', { ascending: true })
   if (error) throw new Error(error.message)
   return data as unknown as KitchenOrder[]
+}
+
+// ---------- Admin: tables ----------
+
+export async function getTables(): Promise<number[]> {
+  const { data, error } = await supabase
+    .from('restaurant_tables')
+    .select('table_number')
+    .order('table_number')
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((r) => r.table_number as number)
+}
+
+export async function addTables(numbers: number[]): Promise<void> {
+  const { error } = await supabase
+    .from('restaurant_tables')
+    .insert(numbers.map((table_number) => ({ table_number })))
+  if (error) throw new Error(error.message)
+}
+
+// ---------- Admin: product photos ----------
+
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+
+// Shrinks the photo to max 800 px wide (WebP) so the menu loads fast on 3G
+async function shrinkImage(file: File): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, 800 / bitmap.width)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/webp', 0.82))
+    return blob ?? file
+  } catch {
+    return file // if shrinking fails, upload the original
+  }
+}
+
+// Uploads a photo and returns its public URL
+export async function uploadMenuImage(file: File): Promise<string> {
+  if (!PHOTO_TYPES.includes(file.type)) throw new Error('Please choose a JPG, PNG or WebP image.')
+  if (file.size > MAX_PHOTO_BYTES) throw new Error('The photo is too large. Maximum size is 2 MB.')
+
+  const body = await shrinkImage(file)
+  const ext = body.type === 'image/webp' ? 'webp' : file.type === 'image/png' ? 'png' : 'jpg'
+  const path = `${crypto.randomUUID()}.${ext}`
+
+  const { error } = await supabase.storage
+    .from('menu-photos')
+    .upload(path, body, { contentType: body.type || file.type, cacheControl: '31536000' })
+  if (error) throw new Error(`Photo upload failed: ${error.message}`)
+
+  return supabase.storage.from('menu-photos').getPublicUrl(path).data.publicUrl
 }

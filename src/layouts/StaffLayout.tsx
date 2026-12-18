@@ -7,7 +7,7 @@ export default function StaffLayout() {
 
   const logout = async () => {
     await supabase.auth.signOut()
-    navigate('/staff/login')
+    navigate('/login')
   }
 
   return (

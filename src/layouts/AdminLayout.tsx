@@ -7,7 +7,7 @@ export default function AdminLayout() {
 
   const logout = async () => {
     await supabase.auth.signOut()
-    navigate('/admin/login')
+    navigate('/login')
   }
 
   const link = ({ isActive }: { isActive: boolean }) =>
@@ -15,11 +15,12 @@ export default function AdminLayout() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <OfflineBanner />
-      <nav className="flex items-center gap-4 border-b bg-white p-4">
+      <div className="print:hidden"><OfflineBanner /></div>
+      <nav className="flex flex-wrap items-center gap-4 border-b bg-white p-4 print:hidden">
         <span className="rounded bg-amber-100 px-2 text-sm font-bold text-amber-900">ADMIN</span>
         <NavLink to="/admin/orders" className={link}>Orders</NavLink>
         <NavLink to="/admin/products" className={link}>Products</NavLink>
+        <NavLink to="/admin/qr" className={link}>QR codes</NavLink>
         <button onClick={logout} className="ml-auto text-sm underline">Log out</button>
       </nav>
       <div className="p-4">
