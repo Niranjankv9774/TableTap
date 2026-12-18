@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { getMyRole } from '../lib/api'
 import { supabase } from '../lib/supabase'
 
-export default function StaffLogin() {
+export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -22,25 +22,20 @@ export default function StaffLogin() {
     }
 
     const role = await getMyRole()
-    if (role !== 'staff') {
+    if (role !== 'admin' && role !== 'staff') {
       await supabase.auth.signOut()
       setBusy(false)
-      return setError(
-        role === 'admin'
-          ? 'This is an admin account. Please use the admin login.'
-          : 'This account does not have staff access.',
-      )
+      return setError('This account has no access. Ask the admin to set your role.')
     }
 
     setBusy(false)
-    navigate('/kitchen')
+    navigate(role === 'admin' ? '/admin/orders' : '/kitchen', { replace: true })
   }
 
   return (
     <form onSubmit={submit} className="mx-auto mt-24 max-w-sm p-4">
-      <p className="text-4xl">👨‍🍳</p>
-      <h1 className="mt-2 text-xl font-bold">Staff login</h1>
-      {/* <p className="text-sm text-stone-500">Kitchen and waiter access</p> */}
+      <p className="text-4xl">☕</p>
+      <h1 className="mt-2 text-xl font-bold">TableTap login</h1>
 
       <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" aria-label="Email" required className="mt-4 min-h-11 w-full rounded-lg border px-3" />
       <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" aria-label="Password" required className="mt-3 min-h-11 w-full rounded-lg border px-3" />

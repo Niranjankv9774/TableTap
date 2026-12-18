@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { buildKitchenBill, printBill } from '../lib/bill'
 import {
   closeTable,
   completeRequest,
@@ -53,8 +54,8 @@ function friendlyError(e: unknown) {
   const msg = (e as Error).message ?? ''
   if (msg === 'NOT_READY')
     return 'Some orders for this table are not ready yet. Mark them ready before closing the bill.'
-  if (msg.includes('orders_status_check'))
-    return 'The database does not accept "completed" yet. Ask the backend developer to add it to the status rule.'
+  if (msg.includes('menu_items_name_unique')) return 'An item with this name already exists.'
+  if (msg.includes('menu_items_price_positive')) return 'Price must be greater than ₹0.'
   return msg || 'Something went wrong'
 }
 
@@ -151,11 +152,9 @@ export default function KitchenDashboard() {
     }
   }
 
-  // The ONLY way to close a table
-  const closeBill = async (table: number) => {
-    const open = orders.filter((o) => o.table_number === table && o.status !== 'completed')
-    const notReady = open.filter((o) => o.status !== 'ready')
-
+  // One action: print the bill, then close the table
+  const printAndClose = async (table: number, list: KitchenOrder[]) => {
+    const notReady = list.filter((o) => o.status !== 'ready')
     if (notReady.length > 0) {
       showTableMsg(
         table,
@@ -163,16 +162,21 @@ export default function KitchenDashboard() {
       )
       return
     }
-    if (!confirm(`Bill paid for Table ${table}? This closes the table.`)) return
+
+    // Build the bill BEFORE closing, because closed orders leave the table list
+    const bill = buildKitchenBill(table, list, true)
+    if (!bill) return
+
+    if (!confirm(`Print the bill and close Table ${table}?`)) return
 
     try {
       await closeTable(table)
-      // Clear any bill request left for this table
       await Promise.all(
         requests
           .filter((r) => r.table_number === table && r.request_type === 'request_bill')
           .map((r) => completeRequest(r.id)),
       )
+      printBill(bill)
       setTableMsg(null)
       await load()
     } catch (e) {
@@ -211,9 +215,7 @@ export default function KitchenDashboard() {
     const open = openOrders.filter((o) => o.table_number === table)
     if (open.length === 0) return 'No open orders for this table.'
     const notReady = open.filter((o) => o.status !== 'ready').length
-    return notReady === 0
-      ? ''
-      : `${notReady} order${notReady > 1 ? 's' : ''} still not ready.`
+    return notReady === 0 ? '' : `${notReady} order${notReady > 1 ? 's' : ''} still not ready.`
   }
 
   return (
@@ -321,12 +323,12 @@ export default function KitchenDashboard() {
                 })}
               </div>
 
-              {/* The single close button for the whole table */}
+              {/* One button: print the bill and close the table */}
               <button
-                onClick={() => closeBill(table)}
+                onClick={() => printAndClose(table, list)}
                 className={`mt-3 h-12 w-full rounded-xl font-semibold text-white ${allReady ? 'bg-green-700' : 'bg-green-700/50'}`}
               >
-                Close bill · Table {table}
+                🖨 Print bill & close table {table}
               </button>
               {tableMsg?.table === table && (
                 <p role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-700">{tableMsg.text}</p>

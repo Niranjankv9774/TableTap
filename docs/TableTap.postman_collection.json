@@ -1,0 +1,315 @@
+{
+  "info": {
+    "name": "TableTap Backend API",
+    "description": "All TableTap Supabase requests, grouped by who calls them. Fill the variables (apikey, emails, passwords) after import, then run the two login requests first: they save the tokens automatically. Tokens last about one hour.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Staff login",
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["const j = pm.response.json();", "if (j.access_token) { pm.collectionVariables.set('staff_token', j.access_token); pm.collectionVariables.set('staff_user_id', j.user.id); }"]}}],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"email\": \"{{staff_email}}\",\n  \"password\": \"{{staff_password}}\"\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/auth/v1/token?grant_type=password",
+            "description": "Expect 200 and an access_token (saved to staff_token automatically)."
+          }
+        },
+        {
+          "name": "Admin login",
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["const j = pm.response.json();", "if (j.access_token) pm.collectionVariables.set('admin_token', j.access_token);"]}}],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/auth/v1/token?grant_type=password",
+            "description": "Expect 200 and an access_token (saved to admin_token automatically)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Catalog (public, no login)",
+      "item": [
+        {
+          "name": "Categories",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}], "url": "{{baseUrl}}/rest/v1/categories?select=*&order=display_order", "description": "Expect 5 categories in display_order."}
+        },
+        {
+          "name": "All available items",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}], "url": "{{baseUrl}}/rest/v1/menu_items?select=id,name,description,price,image_url,is_vegetarian,is_available,is_bestseller,category_id&is_available=eq.true&order=name", "description": "Expect 15 items (fewer if something is marked sold out)."}
+        },
+        {
+          "name": "Items in a category",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}], "url": "{{baseUrl}}/rest/v1/menu_items?select=id,name,price,is_vegetarian,is_bestseller&category_id=eq.{{category_id}}&is_available=eq.true&order=name", "description": "Set category_id (Coffee = 1). Expect 3 items."}
+        },
+        {
+          "name": "Item detail with options (sorted)",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}], "url": "{{baseUrl}}/rest/v1/menu_items?select=id,name,description,price,image_url,is_vegetarian,is_available,item_option_groups(id,name,selection_type,is_required,display_order,item_option_choices(id,choice_name,additional_price))&id=eq.{{cappuccino_id}}&item_option_groups.order=display_order&item_option_groups.item_option_choices.order=additional_price", "description": "Item with option groups and choices. Size comes first, choices sorted by price."}
+        },
+        {
+          "name": "Vegetarian only",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}], "url": "{{baseUrl}}/rest/v1/menu_items?select=id,name,price,is_vegetarian&is_vegetarian=eq.true&is_available=eq.true&order=name", "description": "Expect 13 items."}
+        },
+        {
+          "name": "Under 150",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}], "url": "{{baseUrl}}/rest/v1/menu_items?select=id,name,price&price=lt.150&is_available=eq.true&order=price", "description": "Expect 13 items."}
+        },
+        {
+          "name": "Bestsellers",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}], "url": "{{baseUrl}}/rest/v1/menu_items?select=id,name,price,is_bestseller&is_bestseller=eq.true&is_available=eq.true&order=name", "description": "Expect 4 items."}
+        },
+        {
+          "name": "Search by name",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}], "url": "{{baseUrl}}/rest/v1/menu_items?select=id,name,price&name=ilike.*tea*&is_available=eq.true&order=name", "description": "Case-insensitive search. 'tea' returns 3 items."}
+        },
+        {
+          "name": "Combined filters (veg + under 150 + bestseller)",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}], "url": "{{baseUrl}}/rest/v1/menu_items?select=id,name,price,is_vegetarian,is_bestseller&is_vegetarian=eq.true&price=lt.150&is_bestseller=eq.true&is_available=eq.true&order=name", "description": "Expect 3 items."}
+        }
+      ]
+    },
+    {
+      "name": "2 - Customer (no login)",
+      "item": [
+        {
+          "name": "Create order",
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["const j = pm.response.json();", "if (j.order_id) { pm.collectionVariables.set('order_id', j.order_id); pm.collectionVariables.set('tracking_token', j.tracking_token); }"]}}],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"p_table_number\": 20,\n  \"p_items\": [\n    {\n      \"menu_item_id\": \"{{cappuccino_id}}\",\n      \"quantity\": 1,\n      \"choice_ids\": [\"{{choice_medium}}\"],\n      \"notes\": \"Less sugar\"\n    }\n  ]\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/rpc/create_customer_order",
+            "description": "Cappuccino, Medium, table 20. Expect total_amount 140. Saves order_id and tracking_token."
+          }
+        },
+        {
+          "name": "Create order (safe to retry)",
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["const j = pm.response.json();", "if (j.order_id) { pm.collectionVariables.set('order_id', j.order_id); pm.collectionVariables.set('tracking_token', j.tracking_token); }"]}}],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"p_table_number\": 20,\n  \"p_client_order_id\": \"{{client_order_id}}\",\n  \"p_items\": [\n    {\n      \"menu_item_id\": \"{{cappuccino_id}}\",\n      \"quantity\": 1,\n      \"choice_ids\": [\"{{choice_medium}}\"]\n    }\n  ]\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/rpc/create_customer_order_idempotent",
+            "description": "Send twice with the same client_order_id: the second call returns the SAME order_id. Change client_order_id to a new UUID for a new order."
+          }
+        },
+        {
+          "name": "Get order status",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"p_tracking_token\": \"{{tracking_token}}\"\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/rpc/get_customer_order_status",
+            "description": "Order with its items. A wrong token returns null."
+          }
+        },
+        {
+          "name": "Call waiter",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"p_table_number\": 20,\n  \"p_request_type\": \"call_waiter\"\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/rpc/create_service_request",
+            "description": "First call creates a pending request. A second call for the same table and type is rejected (duplicate protection)."
+          }
+        },
+        {
+          "name": "Request bill",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"p_table_number\": 20,\n  \"p_request_type\": \"request_bill\"\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/rpc/create_service_request"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Kitchen (staff login)",
+      "item": [
+        {
+          "name": "Active orders with items",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{staff_token}}"}], "url": "{{baseUrl}}/rest/v1/orders?select=id,table_number,status,total_amount,created_at,updated_at,order_items(item_name,quantity,unit_price,selected_options,notes)&status=in.(received,preparing)&order=created_at.asc", "description": "The kitchen queue: received and preparing orders, oldest first."}
+        },
+        {
+          "name": "Update order status",
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{staff_token}}"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Prefer", "value": "return=representation"}],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"preparing\"\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/orders?id=eq.{{order_id}}",
+            "description": "Allowed values: received, preparing, ready. Anything else fails the orders_status_check constraint."
+          }
+        },
+        {
+          "name": "Pending service requests",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{staff_token}}"}], "url": "{{baseUrl}}/rest/v1/service_requests?select=id,table_number,request_type,status,created_at&status=eq.pending&order=created_at.asc"}
+        },
+        {
+          "name": "Complete a service request",
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{staff_token}}"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Prefer", "value": "return=representation"}],
+            "body": {"mode": "raw", "raw": "{\n  \"status\": \"completed\"\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/service_requests?id=eq.{{request_id}}",
+            "description": "Set request_id first (from Pending service requests)."
+          }
+        },
+        {
+          "name": "Set item availability (sold out)",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{staff_token}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"p_item_id\": \"{{espresso_id}}\",\n  \"p_available\": false\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/rpc/set_item_availability",
+            "description": "Staff or admin only. Expect 204 No Content. Send again with p_available true to restore. Requires the set_item_availability function from Day 4."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Admin (admin login)",
+      "item": [
+        {
+          "name": "Edit item price",
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{admin_token}}"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Prefer", "value": "return=representation"}],
+            "body": {"mode": "raw", "raw": "{\n  \"price\": 80\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/menu_items?id=eq.{{espresso_id}}",
+            "description": "Admin only. Expect 200 with the updated row."
+          }
+        },
+        {
+          "name": "Add menu item",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{admin_token}}"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Prefer", "value": "return=representation"}],
+            "body": {"mode": "raw", "raw": "{\n  \"category_id\": 1,\n  \"name\": \"Test Latte\",\n  \"description\": \"Espresso with steamed milk\",\n  \"price\": 130,\n  \"is_vegetarian\": true,\n  \"is_available\": true,\n  \"is_bestseller\": false\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/menu_items",
+            "description": "Admin only. Delete the test row afterwards."
+          }
+        },
+        {
+          "name": "Upload photo",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{admin_token}}"}, {"key": "Content-Type", "value": "image/png"}],
+            "body": {"mode": "file", "file": {}},
+            "url": "{{baseUrl}}/storage/v1/object/menu-photos/test-upload.png",
+            "description": "Admin only. In Body, choose binary and select a PNG under 5 MB. Public URL: {{baseUrl}}/storage/v1/object/public/menu-photos/test-upload.png"
+          }
+        },
+        {
+          "name": "Delete photo",
+          "request": {"method": "DELETE", "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{admin_token}}"}], "url": "{{baseUrl}}/storage/v1/object/menu-photos/test-upload.png", "description": "Admin only. Expect Successfully deleted."}
+        }
+      ]
+    },
+    {
+      "name": "5 - Security checks (these should FAIL)",
+      "item": [
+        {
+          "name": "Anonymous: insert order directly",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Prefer", "value": "return=representation"}],
+            "body": {"mode": "raw", "raw": "{\n  \"table_number\": 20,\n  \"total_amount\": 1\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/orders",
+            "description": "Expect 42501 permission denied. If an order is created, that is a security hole."
+          }
+        },
+        {
+          "name": "Anonymous: read orders",
+          "request": {"method": "GET", "header": [{"key": "apikey", "value": "{{apikey}}"}], "url": "{{baseUrl}}/rest/v1/orders?select=id,table_number&limit=5", "description": "Expect 42501 or an empty list."}
+        },
+        {
+          "name": "Anonymous: insert service request directly",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Prefer", "value": "return=representation"}],
+            "body": {"mode": "raw", "raw": "{\n  \"table_number\": 20,\n  \"request_type\": \"call_waiter\"\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/service_requests",
+            "description": "Expect 42501 permission denied."
+          }
+        },
+        {
+          "name": "Anonymous: edit menu",
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Prefer", "value": "return=representation"}],
+            "body": {"mode": "raw", "raw": "{\n  \"is_bestseller\": false\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/menu_items?name=eq.Espresso",
+            "description": "Expect 42501 permission denied."
+          }
+        },
+        {
+          "name": "Anonymous: set item availability",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"p_item_id\": \"{{espresso_id}}\",\n  \"p_available\": false\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/rpc/set_item_availability",
+            "description": "Expect permission denied. Espresso must stay available."
+          }
+        },
+        {
+          "name": "Staff: edit menu directly",
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{staff_token}}"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Prefer", "value": "return=representation"}],
+            "body": {"mode": "raw", "raw": "{\n  \"is_bestseller\": false\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/menu_items?name=eq.Espresso",
+            "description": "Expect an empty list [] (row hidden by RLS) or permission denied."
+          }
+        },
+        {
+          "name": "Staff: upload photo",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{staff_token}}"}, {"key": "Content-Type", "value": "image/png"}],
+            "body": {"mode": "file", "file": {}},
+            "url": "{{baseUrl}}/storage/v1/object/menu-photos/staff-test.png",
+            "description": "Expect 403 row-level security violation."
+          }
+        },
+        {
+          "name": "Staff: promote own role",
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "apikey", "value": "{{apikey}}"}, {"key": "Authorization", "value": "Bearer {{staff_token}}"}, {"key": "Content-Type", "value": "application/json"}, {"key": "Prefer", "value": "return=representation"}],
+            "body": {"mode": "raw", "raw": "{\n  \"role\": \"admin\"\n}", "options": {"raw": {"language": "json"}}},
+            "url": "{{baseUrl}}/rest/v1/profiles?id=eq.{{staff_user_id}}",
+            "description": "Expect permission denied or an empty list. If the row comes back with role admin, that is a serious hole. staff_user_id is saved by Staff login."
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {"key": "baseUrl", "value": "https://wlynglnadthpodxatvwd.supabase.co", "description": "Project URL only. No /rest/v1 at the end."},
+    {"key": "apikey", "value": "", "description": "Publishable key from Project Settings > API. Never the service-role key."},
+    {"key": "staff_email", "value": ""},
+    {"key": "staff_password", "value": ""},
+    {"key": "admin_email", "value": ""},
+    {"key": "admin_password", "value": ""},
+    {"key": "staff_token", "value": ""},
+    {"key": "admin_token", "value": ""},
+    {"key": "staff_user_id", "value": ""},
+    {"key": "category_id", "value": "1"},
+    {"key": "cappuccino_id", "value": "fae7b192-8bc6-4492-94db-3c134b495b29"},
+    {"key": "espresso_id", "value": "824cd264-bee1-4c46-95c4-a40e1284f659"},
+    {"key": "choice_medium", "value": "3cbb07a0-beb6-476d-a123-8734c2549699"},
+    {"key": "choice_large", "value": "3dc899af-37d4-4242-bdf8-306788117d3a"},
+    {"key": "choice_extra_shot", "value": "f492884e-6d3a-4be6-b8fd-a74d949134b3"},
+    {"key": "client_order_id", "value": "7c1b9e24-5d3a-4f68-9a10-2b8e4d6f1a35", "description": "Change to a new UUID to create a new order."},
+    {"key": "order_id", "value": ""},
+    {"key": "tracking_token", "value": ""},
+    {"key": "request_id", "value": ""}
+  ]
+}
