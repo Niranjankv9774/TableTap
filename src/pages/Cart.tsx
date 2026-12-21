@@ -1,16 +1,8 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useCart } from '../hooks/useCart'
-import { placeOrderSafe } from '../lib/api'
-import { addToken, getTable } from '../lib/session'
-
-function friendly(e: unknown): string {
-  if (!navigator.onLine) return "You're offline. Please reconnect and try again."
-  const msg = e instanceof Error ? e.message.toLowerCase() : ''
-  if (msg.includes('table')) return 'Table number is not valid. Please scan the QR code on your table again.'
-  if (msg.includes('available') || msg.includes('sold')) return 'One of your items is no longer available. Please remove it and try again.'
-  return 'We could not send your order. Please try again in a moment.'
-}
+import { flushOutbox, queueOrder } from '../lib/outbox'
+import { getTable } from '../lib/session'
 
 export default function Cart() {
   const { lines, total, setQty, remove, clear } = useCart()
@@ -19,16 +11,14 @@ export default function Cart() {
   const [error, setError] = useState('')
   const table = getTable()
 
-  // One id per cart screen: retries and double taps reuse it, so no duplicate orders
-  const clientOrderId = useRef(crypto.randomUUID())
-
   const send = async () => {
     if (sending) return
     if (!table) return setError('Please scan the QR code on your table first.')
     setSending(true)
     setError('')
     try {
-      const order = await placeOrderSafe(
+      // 1. Save to the outbox (works offline). The id is created here, once.
+      await queueOrder(
         table,
         lines.map((l) => ({
           menu_item_id: l.menu_item_id,
@@ -36,13 +26,13 @@ export default function Cart() {
           choice_ids: l.choice_ids,
           notes: l.notes || undefined,
         })),
-        clientOrderId.current,
       )
-      addToken(order.tracking_token)
-      clear()
+      clear() // the order is safe in the outbox
+      // 2. Try to send now. If offline it stays queued and is sent on reconnect.
+      flushOutbox()
       navigate('/order/status')
-    } catch (e) {
-      setError(friendly(e))
+    } catch {
+      setError('Could not save your order on this device. Please try again.')
     } finally {
       setSending(false)
     }
@@ -88,13 +78,18 @@ export default function Cart() {
               <span>Table {table ?? '?'}</span>
               <span>Total: <b>₹{total}</b></span>
             </div>
+            {!navigator.onLine && (
+              <p className="mb-2 text-sm text-amber-700">
+                You're offline. Your order will be saved and sent automatically when you reconnect.
+              </p>
+            )}
             {error && <p role="alert" className="mb-2 text-sm text-red-600">{error}</p>}
             <button
               onClick={send}
               disabled={sending}
               className="h-14 w-full rounded-xl bg-amber-700 font-semibold text-white disabled:opacity-60"
             >
-              {sending ? 'Sending…' : 'Send to kitchen'}
+              {sending ? 'Saving…' : 'Send to kitchen'}
             </button>
           </div>
         </div>

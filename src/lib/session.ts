@@ -1,3 +1,4 @@
+import { clearSavedBill } from './bill'
 const TOKENS = 'session_tokens'
 
 export function getTable(): number | null {
@@ -8,8 +9,11 @@ export function getTable(): number | null {
 // A different table means a new customer, so forget the old table's orders
 export function saveTable(raw: string): boolean {
   const n = Number(raw)
-  if (!Number.isInteger(n) || n < 1 || n > 20) return false
-  if (getTable() !== n) localStorage.removeItem(TOKENS)
+  if (!Number.isInteger(n) || n < 1 || n > 999) return false
+  if (getTable() !== n) {
+    localStorage.removeItem(TOKENS)
+    clearSavedBill()
+  }
   localStorage.setItem('table', String(n))
   return true
 }

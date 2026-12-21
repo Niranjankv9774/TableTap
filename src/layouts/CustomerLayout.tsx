@@ -1,5 +1,7 @@
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import BillWatcher from '../components/BillWatcher'
 import OfflineBanner from '../components/OfflineBanner'
+import ReadyAlert from '../components/ReadyAlert'
 import { useCart } from '../hooks/useCart'
 import { getTable } from '../lib/session'
 
@@ -11,8 +13,10 @@ export default function CustomerLayout() {
 
   return (
     <div className="mx-auto min-h-screen max-w-xl pb-24">
-      <OfflineBanner />
-      <header className="flex items-center justify-between bg-white p-4 shadow-sm">
+      <div className="print:hidden"><OfflineBanner /></div>
+      <ReadyAlert />
+      <BillWatcher />
+      <header className="flex items-center justify-between bg-white p-4 shadow-sm print:hidden">
         <Link to="/welcome" className="text-xl font-bold">TableTap</Link>
         <div className="flex items-center gap-2">
           <Link to="/order/status" className="text-sm underline">My order</Link>
@@ -27,7 +31,7 @@ export default function CustomerLayout() {
       {showBar && (
         <Link
           to="/order"
-          className="fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-xl items-center justify-between rounded-2xl bg-amber-700 p-4 text-white shadow-lg"
+          className="fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-xl items-center justify-between rounded-2xl bg-amber-700 p-4 text-white shadow-lg print:hidden"
         >
           <span>{count} item{count > 1 && 's'}</span>
           <span className="font-semibold">View cart · ₹{total}</span>

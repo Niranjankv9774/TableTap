@@ -13,9 +13,11 @@ import OrderTracking from './pages/OrderTracking'
 import KitchenDashboard from './pages/KitchenDashboard'
 import AdminDashboard from './pages/AdminDashboard'
 import AdminOrders from './pages/AdminOrders'
-import StaffLogin from './pages/StaffLogin'
-import AdminLogin from './pages/AdminLogin'
+import AdminQr from './pages/AdminQr'
+import Login from './pages/Login'
 import { saveTable } from './lib/session'
+import OfflineSync from './components/OfflineSync'
+import Bill from './pages/Bill'
 
 // QR landing: /t/5 saves the table number, then opens the welcome screen
 function TableEntry() {
@@ -34,6 +36,8 @@ function TableEntry() {
 
 export default function App() {
   return (
+    <>
+      <OfflineSync />
     <Routes>
       <Route path="/t/:tableNo" element={<TableEntry />} />
 
@@ -46,14 +50,15 @@ export default function App() {
         <Route path="/item/:id" element={<ItemDetails />} />
         <Route path="/order" element={<Cart />} />
         <Route path="/order/status" element={<OrderTracking />} />
+        <Route path="/order/bill" element={<Bill />} />
       </Route>
 
-      {/* Separate logins */}
-      <Route path="/staff/login" element={<StaffLogin />} />
-      <Route path="/admin/login" element={<AdminLogin />} />
-      <Route path="/login" element={<Navigate to="/staff/login" replace />} />
+      {/* One login for staff and admin */}
+      <Route path="/login" element={<Login />} />
+      <Route path="/staff/login" element={<Navigate to="/login" replace />} />
+      <Route path="/admin/login" element={<Navigate to="/login" replace />} />
 
-      {/* Kitchen: any logged-in staff */}
+      {/* Kitchen: staff role only */}
       <Route element={<ProtectedRoute />}>
         <Route element={<StaffLayout />}>
           <Route path="/kitchen" element={<KitchenDashboard />} />
@@ -66,10 +71,12 @@ export default function App() {
           <Route path="/admin" element={<Navigate to="/admin/orders" replace />} />
           <Route path="/admin/orders" element={<AdminOrders />} />
           <Route path="/admin/products" element={<AdminDashboard />} />
+          <Route path="/admin/qr" element={<AdminQr />} />
         </Route>
       </Route>
 
       <Route path="*" element={<Navigate to="/welcome" replace />} />
     </Routes>
+    </>
   )
 }
